@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Gemini AI Chat</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 800px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 15px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
+            overflow: hidden;
+        }
+
+        .header {
+            background: #2c3e50;
+            color: white;
+            padding: 20px;
+            text-align: center;
+        }
+
+        .header h1 {
+            margin-bottom: 5px;
+            font-size: 24px;
+        }
+
+        .header p {
+            opacity: 0.8;
+            font-size: 14px;
+        }
+
+        .chat-container {
+            padding: 20px;
+            height: 400px;
+            overflow-y: auto;
+            border-bottom: 1px solid #eee;
+        }
+
+        .message {
+            margin-bottom: 15px;
+            padding: 12px 16px;
+            border-radius: 18px;
+            max-width: 80%;
+            word-wrap: break-word;
+        }
+
+        .user-message {
+            background: #007bff;
+            color: white;
+            margin-left: auto;
+            border-bottom-right-radius: 5px;
+        }
+
+        .ai-message {
+            background: #f1f3f4;
+            color: #333;
+            margin-right: auto;
+            border-bottom-left-radius: 5px;
+        }
+
+        .input-container {
+            padding: 20px;
+            display: flex;
+            gap: 10px;
+        }
+
+        #promptInput {
+            flex: 1;
+            padding: 12px 16px;
+            border: 1px solid #ddd;
+            border-radius: 25px;
+            outline: none;
+            font-size: 14px;
+        }
+
+        #promptInput:focus {
+            border-color: #007bff;
+        }
+
+        #sendButton {
+            padding: 12px 24px;
+            background: #007bff;
+            color: white;
+            border: none;
+            border-radius: 25px;
+            cursor: pointer;
+            font-size: 14px;
+            transition: background 0.3s;
+        }
+
+        #sendButton:hover {
+            background: #0056b3;
+        }
+
+        #sendButton:disabled {
+            background: #6c757d;
+            cursor: not-allowed;
+        }
+
+        .loading {
+            display: inline-block;
+            width: 20px;
+            height: 20px;
+            border: 3px solid #f3f3f3;
+            border-top: 3px solid #007bff;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        .error {
+            background: #dc3545 !important;
+            color: white !important;
+        }
+
+        .timestamp {
+            font-size: 11px;
+            opacity: 0.6;
+            margin-top: 5px;
+        }
+    </style>
+</head>
+<body>
+<div class="container">
+    <div class="header">
+        <h1>🤖 Gemini AI Chat</h1>
+        <p>Ask anything to Google Gemini AI</p>
+    </div>
+
+    <div class="chat-container" id="chatContainer">
+        <div class="message ai-message">
+            Hello! I'm Gemini AI. How can I help you today?
+            <div class="timestamp" id="initialTimestamp"></div>
+        </div>
+    </div>
+
+    <div class="input-container">
+        <input type="text" id="promptInput" placeholder="Type your message here..." autocomplete="off">
+        <button id="sendButton">Send</button>
+    </div>
+</div>
+
+<script>
+    class GeminiChat {
+        constructor() {
+            this.chatContainer = document.getElementById('chatContainer');
+            this.promptInput = document.getElementById('promptInput');
+            this.sendButton = document.getElementById('sendButton');
+            this.apiUrl = '/api/gemini/ask';
+
+            this.setInitialTimestamp();
+            this.attachEventListeners();
+        }
+
+        setInitialTimestamp() {
+            const timestampElement = document.getElementById('initialTimestamp');
+            timestampElement.textContent = this.getCurrentTime();
+        }
+
+        attachEventListeners() {
+            this.sendButton.addEventListener('click', () => this.sendMessage());
+
+            this.promptInput.addEventListener('keypress', (e) => {
+                if (e.key === 'Enter') {
+                    this.sendMessage();
+                }
+            });
+
+            // Auto-focus on input
+            this.promptInput.focus();
+        }
+
+        async sendMessage() {
+            const prompt = this.promptInput.value.trim();
+
+            if (!prompt) {
+                return;
+            }
+
+            // Disable input and button
+            this.setLoadingState(true);
+
+            // Add user message to chat
+            this.addMessage(prompt, 'user');
+
+            // Clear input
+            this.promptInput.value = '';
+
+            try {
+                const response = await this.callGeminiAPI(prompt);
+                this.addMessage(response, 'ai');
+            } catch (error) {
+                this.addMessage('Sorry, I encountered an error. Please try again.', 'ai', true);
+                console.error('API Error:', error);
+            } finally {
+                this.setLoadingState(false);
+            }
+        }
+
+        async callGeminiAPI(prompt) {
+            const response = await fetch(this.apiUrl, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify(prompt)
+            });
+
+            if (!response.ok) {
+                throw new Error(`HTTP error! status: ${response.status}`);
+            }
+
+            return await response.text();
+        }
+
+        addMessage(content, type, isError = false) {
+            const messageDiv = document.createElement('div');
+            messageDiv.className = `message ${type}-message ${isError ? 'error' : ''}`;
+
+            messageDiv.innerHTML = `
+                ${content}
+                <div class="timestamp">${this.getCurrentTime()}</div>
+            `;
+
+            this.chatContainer.appendChild(messageDiv);
+            this.scrollToBottom();
+        }
+
+        setLoadingState(isLoading) {
+            this.sendButton.disabled = isLoading;
+            this.promptInput.disabled = isLoading;
+
+            if (isLoading) {
+                this.sendButton.innerHTML = '<div class="loading"></div>';
+
+                // Add loading message
+                const loadingDiv = document.createElement('div');
+                loadingDiv.className = 'message ai-message';
+                loadingDiv.id = 'loadingMessage';
+                loadingDiv.innerHTML = 'Thinking... <div class="timestamp">' + this.getCurrentTime() + '</div>';
+                this.chatContainer.appendChild(loadingDiv);
+                this.scrollToBottom();
+            } else {
+                this.sendButton.textContent = 'Send';
+
+                // Remove loading message
+                const loadingMessage = document.getElementById('loadingMessage');
+                if (loadingMessage) {
+                    loadingMessage.remove();
+                }
+            }
+        }
+
+        scrollToBottom() {
+            this.chatContainer.scrollTop = this.chatContainer.scrollHeight;
+        }
+
+        getCurrentTime() {
+            return new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        }
+    }
+
+    // Initialize the chat when page loads
+    document.addEventListener('DOMContentLoaded', () => {
+        new GeminiChat();
+    });
+</script>
+</body>
+</html>
